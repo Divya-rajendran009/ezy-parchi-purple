@@ -2,7 +2,7 @@ EZY PARCHI PURPLE — QUICK START
 
 Android: Open Ezy-Parchi-Purple.apk on an Android 8.0+ phone to install the test build.
 Web: https://ezy-parchi-purple-divya-1206.atomiccaribou32.chatgpt.site
-The website is private to your account.
+The website is public and can be opened by anyone with the link.
 
 Enter your own mobile number. Use 123456 for the labelled offline preview code.
 No SMS is sent. Choose a speaking language and bill language, then Start billing.
@@ -18,7 +18,7 @@ Records are stored on the current device. Use Profile > Backup & restore to expo
 records regularly. Transfer a JSON backup to move records between Android and web.
 
 The source ZIP includes the web and Android projects, build instructions and tests.
-All 13 domain tests passed. Mobile browser billing flows and offline reopening were
+All 31 domain and receipt tests passed. Mobile browser billing flows and offline reopening were
 checked. The APK signature and bundled assets were verified; installation and launch
 passed on an Android 16 emulator. Native window capture was unavailable, so live
 speech, native printing/sharing and permission prompts still need device testing.
@@ -29,3 +29,14 @@ cloud sync, separate staff logins and automatic payment verification are not con
 These require a backend and service accounts. The app does not access the original
 Ezy Parchi service. The APK uses a debug signing key for testing; a publisher-owned
 release key and acceptance testing are needed for distribution.
+
+VERSION 1.1.0 — BILLING FIX
+Spoken grocery items now stay in separate rows. For "egg 10,rice,curry leaf",
+10 is the egg quantity; missing quantities and unit prices are left blank.
+Enter the missing values and confirm the item-review checkbox before saving.
+
+To repair a bill already saved: open it > Correct bill > edit the rows, or
+Re-enter the bill items > review quantities, prices and amount paid > Save corrections.
+The bill number is retained; stock and Khata are updated without duplicating bills.
+Refresh the web app (or use its update button). Install the updated APK to update
+the Android app. Keep a backup before editing existing business records.

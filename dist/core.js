@@ -20,10 +20,11 @@ export function calculate(lines,discount=0,tax=0) {
  const taxable=round(subtotal-discountAmount);const taxAmount=round(taxable*Math.max(0,Math.min(100,Number(tax)||0))/100);
  return {subtotal,discount:discountAmount,tax:taxAmount,total:round(taxable+taxAmount)};
 }
-export function validateDraft(draft) {
+export function validateDraft(draft,{stored=false}={}) {
  if(!draft.lines?.length) throw new Error('Add at least one item to the bill.');
- for(const l of draft.lines) {if(!String(l.name).trim())throw new Error('Enter an item name.'); if(!Number.isFinite(Number(l.qty))||Number(l.qty)<=0||Number(l.qty)>1000000) throw new Error('Quantity must be greater than zero and at most 1,000,000.'); if(!Number.isFinite(Number(l.rate))||Number(l.rate)<0||Number(l.rate)>100000000)throw new Error('Enter a valid item price.');}
+ for(const l of draft.lines) {if(!String(l.name||'').trim())throw new Error('Enter an item name.'); if(l.qty===null||l.qty===''||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0||Number(l.qty)>1000000) throw new Error('Enter a quantity greater than zero for every item.'); if(l.rate===null||l.rate===''||!Number.isFinite(Number(l.rate))||Number(l.rate)<0||Number(l.rate)>100000000)throw new Error('Enter a price per unit for every item.'); if(l.needsReview&&!l.reviewConfirmed)throw new Error('Check the item names, quantities and prices, then confirm the spoken items.');}
  if(!Number.isFinite(Number(draft.discount)) || Number(draft.discount)<0)throw new Error('Enter a valid discount.');
+ if(!stored&&Number(draft.discount)>calculate(draft.lines).subtotal)throw new Error('Discount cannot exceed the subtotal.');
  if(!Number.isFinite(Number(draft.tax)) || Number(draft.tax)<0 || Number(draft.tax)>100)throw new Error('Tax must be between 0 and 100%.');
  const total=calculate(draft.lines,draft.discount,draft.tax).total;
  if(!Number.isFinite(Number(draft.paid)) || Number(draft.paid)<0 || Number(draft.paid)>total)throw new Error('Paid amount must be between zero and the bill total.');
@@ -43,6 +44,17 @@ export function saveBill(state,draft,hold=false) {
  }
  state.draft=null;return bill;
 }
+export function updateBill(state,draft){
+ const total=validateDraft(draft);const previous=state.bills.find(b=>b.id===draft.id&&b.status==='saved');if(!previous)throw new Error('The saved bill could not be found.');
+ const allocated=round(state.ledger.reduce((sum,e)=>sum+(e.paymentAllocations||[]).filter(a=>a.billId===previous.id).reduce((n,a)=>n+a.amount,0),0));
+ if(allocated&&(draft.customer.trim().toLowerCase()!==previous.customer.trim().toLowerCase()||draft.type!==previous.type))throw new Error('Reverse the recorded repayments before changing this bill’s customer or type.');
+ if(Number(draft.paid)<allocated)throw new Error('Paid amount cannot be lower than the repayments already recorded for this bill.');
+ const next=structuredClone(state);const bill={...structuredClone(draft),id:previous.id,number:previous.number,createdAt:previous.createdAt,updatedAt:new Date().toISOString(),status:'saved',total,paid:round(draft.paid),discount:round(draft.discount),tax:Number(draft.tax),customer:draft.customer.trim()||'Walk-in customer'};delete bill.editingSaved;
+ for(const [record,direction]of [[previous,-1],[bill,1]])for(const l of record.lines){const item=next.items.find(i=>i.id===l.itemId);if(item&&item.stock!==null&&item.stock!=='')item.stock=quantityRound(Number(item.stock)+direction*(record.type==='purchase'?1:-1)*convertQuantity(l.qty,l.unit,item.unit));}
+ const credit=round(total-bill.paid+allocated);const original=next.ledger.find(e=>e.billId===bill.id);next.ledger=next.ledger.filter(e=>e.billId!==bill.id);
+ if(credit>0)next.ledger.push({id:original?.id||uid(),name:bill.customer,phone:bill.phone||'',amount:credit,direction:bill.type==='purchase'?'out':'in',note:`${bill.type==='purchase'?'Purchase':'Bill'} #${bill.number}`,date:previous.createdAt,billId:bill.id});
+ next.bills=next.bills.map(b=>b.id===bill.id?bill:b);next.draft=null;Object.assign(state,next);return state.bills.find(b=>b.id===bill.id);
+}
 export function deleteBill(state,id) {
  const bill=state.bills.find(b=>b.id===id);if(!bill)return;
  if(bill.status==='saved')for(const l of bill.lines){const item=state.items.find(i=>i.id===l.itemId);if(item && item.stock!==null && item.stock!=='')item.stock=quantityRound(Number(item.stock)+(bill.type==='purchase'?-1:1)*convertQuantity(l.qty,l.unit,item.unit));}
@@ -51,7 +63,7 @@ export function deleteBill(state,id) {
 export function balances(ledger) {const map=new Map();for(const e of ledger){const key=e.name.trim().toLocaleLowerCase();const b=map.get(key)||{name:e.name,phone:e.phone||'',balance:0,entries:[]};b.balance=round(b.balance+(e.direction==='in'?1:-1)*e.amount);b.entries.push(e);map.set(key,b);}return [...map.values()];}
 export function recordEntry(state,entry,onlyBillId=null){
  const e={...entry,id:entry.id||uid(),amount:round(entry.amount),paymentAllocations:[]};
- if(!e.name?.trim()||!Number.isFinite(e.amount)||e.amount<=0)throw new Error('Enter a name and a valid positive amount.');
+ if(!e.name?.trim()||!Number.isFinite(e.amount)||e.amount<=0||!['in','out'].includes(e.direction))throw new Error('Enter a name, entry type and a valid positive amount.');
  let remaining=e.amount;
  const type=e.direction==='out'?'sale':'purchase';
  const bills=state.bills.filter(b=>b.status==='saved'&&b.type===type&&b.customer.toLowerCase()===e.name.toLowerCase()&&b.total>b.paid&&(!onlyBillId||b.id===onlyBillId)).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)||a.number-b.number);
@@ -59,26 +71,11 @@ export function recordEntry(state,entry,onlyBillId=null){
  state.ledger.push(e);return e;
 }
 export function deleteEntry(state,id){const e=state.ledger.find(e=>e.id===id);if(!e||e.billId)return;for(const a of e.paymentAllocations||[]){const b=state.bills.find(b=>b.id===a.billId);if(b)b.paid=round(Math.max(0,b.paid-a.amount));}state.ledger=state.ledger.filter(e=>e.id!==id);}
-const WORDS={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,hundred:100,half:.5,quarter:.25,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'दस':10,'बीस':20,'आधा':.5,'सौ':100,'ஒரு':1,'ஒன்று':1,'இரண்டு':2,'மூன்று':3,'நான்கு':4,'ஐந்து':5,'அரை':.5};
-export function parseSpeech(text,items=[]) {
- let clean=String(text).replace(/[०-९]/g,c=>String(c.charCodeAt(0)-0x966)).replace(/[௦-௯]/g,c=>String(c.charCodeAt(0)-0xbe6));
- clean=clean.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|half|quarter)\b/gi,w=>WORDS[w.toLowerCase()]);
- for(const [w,n] of Object.entries(WORDS).filter(([w])=>!/^[a-z]+$/.test(w)))clean=clean.split(w).join(String(n));
- const chunks=clean.split(/[,;\n]|\s+(?:and|और|மற்றும்)\s+/i).map(s=>s.trim()).filter(Boolean);
- return chunks.map(chunk=>{
-  const found=items.filter(i=>[i.name,...Object.values(i.translations||{})].some(n=>n && chunk.toLocaleLowerCase().includes(n.toLocaleLowerCase()))).sort((a,b)=>b.name.length-a.name.length)[0];
-  const nums=[...chunk.matchAll(/\d+(?:\.\d+)?/g)].map(m=>Number(m[0]));
-  const explicit=chunk.match(/(?:@|at|rate|for|₹|rs\.?|rupees|रुपये|रुपए|ரூபாய்)\s*(\d+(?:\.\d+)?)/i);
-  const qty=explicit&&nums.length===1?1:nums[0]||1;let rate=explicit?Number(explicit[1]):nums.length>1?nums[nums.length-1]:Number(found?.price||0);
-  let name=found?.name || chunk.replace(/\d+(?:\.\d+)?/g,'').replace(/\b(?:kg|kgs|kilograms?|kilos?|grams?|g|litres?|liters?|ltr|ml|pieces?|pcs|packets?|packs?|at|rate|for|rs|rupees)\b|किलो|किलोग्राम|ग्राम|लीटर|रुपये|ரூபாய்|கிலோ|லிட்டர்|[@₹.]/gi,' ').replace(/\s+/g,' ').trim();
-  const unit=/\b(?:kg|kilo|kilogram)|किलो|கிலோ/i.test(chunk)?'kg':/\bml\b/i.test(chunk)?'ml':/\b(?:lit|ltr)|लीटर|லிட்டர்/i.test(chunk)?'ltr':/\b(?:grams?|g)\b|ग्राम/i.test(chunk)?'g':found?.unit||'pcs';
-  if(found&&!explicit&&nums.length===1){try{rate=Number(found.price)*convertQuantity(1,unit,found.unit);}catch{rate=0;}}
-  return {id:uid(),itemId:found?.id||null,name:name||'Item',qty,rate,unit};
- });
-}
+export {parseSpeech} from './speech.js';
 export function receiptText(bill,profile) {
  const c=calculate(bill.lines,bill.discount,bill.tax);
- return `${profile.name||'EZY PARCHI'}\n${profile.address||''}\nPhone: ${profile.phone||''}\n${profile.gst?'GSTIN: '+profile.gst+'\n':''}----------------------------\n${bill.type==='purchase'?'Purchase':'Bill'} #${bill.number} · ${new Date(bill.createdAt).toLocaleString('en-IN')}\nCustomer: ${bill.customer}\n----------------------------\n${bill.lines.map(l=>`${l.name}\n  ${l.qty} ${l.unit} × ${money(l.rate)}  ${money(l.qty*l.rate)}`).join('\n')}\n----------------------------\nSubtotal: ${money(c.subtotal)}\nDiscount: ${money(c.discount)}\nTax: ${money(c.tax)}\nTOTAL: ${money(c.total)}\nPaid: ${money(bill.paid)}\nBalance: ${money(c.total-bill.paid)}\n${bill.note||''}\nThank you! Visit again.`;
+ const rate=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:6}).format(Number(n));
+ return `${profile.name||'EZY PARCHI'}\n${profile.address||''}\nPhone: ${profile.phone||''}\n${profile.gst?'GSTIN: '+profile.gst+'\n':''}----------------------------\n${bill.type==='purchase'?'Purchase':'Bill'} #${bill.number} · ${new Date(bill.createdAt).toLocaleString('en-IN')}\n${bill.type==='purchase'?'Supplier':'Customer'}: ${bill.customer}\n----------------------------\n${bill.lines.map(l=>`${l.name}\n  ${l.qty} ${l.unit} × ${rate(l.rate)}  ${money(l.qty*l.rate)}`).join('\n')}\n----------------------------\nSubtotal: ${money(c.subtotal)}\nDiscount: ${money(c.discount)}\nTax: ${money(c.tax)}\nTOTAL: ${money(c.total)}\nPaid: ${money(bill.paid)}\nBalance: ${money(c.total-bill.paid)}\n${bill.note||''}\nThank you! Visit again.`;
 }
 export function validateBackup(data) {
  if(!data || data.version!==1)throw new Error('This is not a supported Ezy Parchi backup.');
@@ -86,7 +83,7 @@ export function validateBackup(data) {
  if(!data.profile||typeof data.profile!=='object'||!Array.isArray(data.languages))throw new Error('The backup has invalid settings.');
  if(!Number.isInteger(data.nextBill)||data.nextBill<1)throw new Error('The backup has an invalid bill counter.');
  for(const i of data.items)if(typeof i.id!=='string'||typeof i.name!=='string'||!Number.isFinite(i.price)||i.price<0||!(i.stock===null||Number.isFinite(i.stock)))throw new Error('The backup has an invalid item.');
- const ids=new Set();for(const b of data.bills){if(typeof b.id!=='string'||ids.has(b.id)||!['saved','hold'].includes(b.status)||!['sale','purchase'].includes(b.type)||typeof b.createdAt!=='string'||Number.isNaN(Date.parse(b.createdAt)))throw new Error('The backup has an invalid bill.');ids.add(b.id);validateDraft(b);}
+ const ids=new Set();for(const b of data.bills){if(typeof b.id!=='string'||ids.has(b.id)||!['saved','hold'].includes(b.status)||!['sale','purchase'].includes(b.type)||typeof b.createdAt!=='string'||Number.isNaN(Date.parse(b.createdAt)))throw new Error('The backup has an invalid bill.');ids.add(b.id);validateDraft(b,{stored:true});}
  for(const e of data.ledger)if(typeof e.name!=='string'||!Number.isFinite(e.amount)||e.amount<=0||!['in','out'].includes(e.direction))throw new Error('The backup has an invalid Khata entry.');
  for(const s of data.staff)if(typeof s.id!=='string'||typeof s.name!=='string')throw new Error('The backup has an invalid staff member.');
  return {...emptyState(),...data,draft:null};

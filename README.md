@@ -31,6 +31,14 @@ From the home screen:
 - **Collect Payment** creates a UPI QR and deep link. Confirm payment in your bank app before manually recording it. The app does not independently verify transfers.
 - Use **Profile → Backup & restore** regularly. JSON backups transfer records between web and Android. CSV exports provide a bill summary.
 
+## Billing corrections in 1.1.0
+
+Spoken items now stay separate in the bill editor, including common Tamil grocery names without spoken commas. Tamil number words and prices marked as per-unit or total are parsed in context. For `egg 10, rice, curry leaf`, the editor creates three rows, uses 10 as the egg quantity and leaves the missing quantities/prices blank. No unsupported price is invented. Complete every field and tick the item-review confirmation before saving.
+
+Open an existing saved bill and choose **Correct bill** to repair it. **Re-enter the bill items** replaces the items with newly typed/spoken input. Review the quantity, unit, rate and paid amount, then **Save corrections**. The bill retains its number; stock and the bill's original Khata credit are recalculated without duplicating the bill or repayments. Existing incorrect bills are not automatically rewritten because the intended prices are not known.
+
+Preview, print/PDF, text download and sharing use the same translated item names and totals. Browser receipt printing sizes an 80 mm receipt to its content. The native Android print bridge receives the same receipt styling.
+
 ## Scope and service requirements
 
 This is an independent implementation based on visible screens. It is not the original app's source code, service, or a verified copy of features absent from the video. The clip does not reveal the bill editor, staff editor, Khata flow or calculator internals; those flows have been implemented to support the visible navigation.
@@ -39,7 +47,7 @@ Business records are stored locally in the browser/WebView. There is no cloud sy
 
 Live SMS login requires an SMS provider, backend verification, rate limits and secure sessions. Automatic UPI verification requires a payment provider and verified webhooks. These services cannot be connected to the original app from a screen recording and are not represented as working services here.
 
-Speech availability and language accuracy depend on the installed Android speech service or browser. Some speech services require internet access or language downloads. Typed billing remains available. English and Hindi are always enabled, with one optional speaking language. Regional aliases use the closest available speech locale where a dedicated service locale is unavailable. Printed names use the product's supplied translation, a small built-in Hindi/Tamil dictionary, or the original product name. This is not a general translation service.
+Speech availability and language accuracy depend on the installed Android speech service or browser. Some speech services require internet access or language downloads. Typed billing remains available. English and Hindi are always enabled, with one optional speaking language. Regional aliases use the closest available speech locale where a dedicated service locale is unavailable. Printed names use the product's supplied translation, a small built-in Hindi/Tamil grocery dictionary, or the original product name. This is not a general translation service.
 
 The APK is a debug-signed test build suitable for direct installation and evaluation. For distribution, create a release signing key owned by the app publisher and complete physical-device, security and business acceptance testing.
 
@@ -58,9 +66,9 @@ npm test
 npm run check
 ```
 
-All 13 domain tests passed. They cover currency rounding, held bills, stock changes, sales/purchases, credit validation, repayments, reversal, voice parsing, unit conversion and backup validation. Browser checks at the reference mobile size covered onboarding, catalogue creation, staff assignment, speech-text parsing, bill saving, Khata repayment, persistence after reload, held-bill resumption, stock updates and UPI QR generation. The floating bill button was checked above the bottom navigation.
+All 31 domain and receipt tests passed. They cover currency rounding, held bills, stock changes, sales/purchases, credit validation, repayments, reversal, voice parsing, unit conversion and backup validation. Browser checks at the reference mobile size covered onboarding, catalogue creation, staff assignment, speech-text parsing, bill saving, Khata repayment, persistence after reload, held-bill resumption, stock updates and UPI QR generation. The floating bill button was checked above the bottom navigation.
 
-The APK built successfully, its bundled web assets were compared byte-for-byte with `dist/`, and it installed and launched on an Android 16 emulator. No application crash appeared in the captured runtime logs. Emulator window capture was unavailable, so native visual checks, live microphone recognition, native printing/sharing and permission prompts have not been fully exercised. No real SMS or payment was sent during testing.
+The 1.1.0 APK built successfully and its bundled web assets were compared byte-for-byte with `dist/`. The original Android build installed and launched on an Android 16 emulator. No application crash appeared in the captured runtime logs. Emulator window capture was unavailable, so native visual checks, live microphone recognition, native printing/sharing and permission prompts have not been fully exercised. No real SMS or payment was sent during testing.
 
 ## Build Android
 
@@ -68,13 +76,13 @@ Open `android/` in Android Studio with JDK 17 or newer, Android SDK Platform 36 
 
 ```sh
 cd android
-./gradlew assembleDebug
+sh gradlew assembleDebug
 ```
 
 On Windows, run `gradlew.bat assembleDebug`. Output: `android/app/build/outputs/apk/debug/app-debug.apk`. Android assets are read directly from `dist/`, so rebuild the APK after web changes. The native bridge provides Android speech input, sharing, file save/restore, receipt printing and optional permission flows. Navigation outside the bundled app opens a separate installed app. No payment SDK or account credentials are embedded.
 
 ## Structure
 
-`dist/app.js` contains UI and device storage. `dist/core.js` contains billing and ledger logic. `dist/styles.css` matches the mobile reference with purple accents. `android/` is a native Java Android project with a bundled WebView. `tests/` contains domain tests. `.openai/hosting.json` is the private web deployment manifest.
+`dist/app.js` contains UI and device storage. `dist/core.js` contains billing and ledger logic. `dist/styles.css` matches the mobile reference with purple accents. `android/` is a native Java Android project with a bundled WebView. `tests/` contains domain tests. `.openai/hosting.json` is the web deployment manifest.
 
 Catalogue artwork is displayed from the user-provided recording. The onboarding illustration and icons are original SVG/code assets. QR generation uses qrcode-generator 1.4.4, under the MIT licence included in the vendor source.
