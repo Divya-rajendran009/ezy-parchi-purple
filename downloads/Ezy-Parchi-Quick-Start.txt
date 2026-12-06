@@ -1,0 +1,31 @@
+EZY PARCHI PURPLE — QUICK START
+
+Android: Open Ezy-Parchi-Purple.apk on an Android 8.0+ phone to install the test build.
+Web: https://ezy-parchi-purple-divya-1206.atomiccaribou32.chatgpt.site
+The website is private to your account.
+
+Enter your own mobile number. Use 123456 for the labelled offline preview code.
+No SMS is sent. Choose a speaking language and bill language, then Start billing.
+
+Complete your shop profile. Add catalogue items. Speak or type the bill details,
+review every amount, and save. Use Bills for sales, purchases, held bills, receipts
+and payment records. Use Staff to assign bills and Khata for credit accounts.
+
+Collect Payment creates UPI QR codes/deep links. Verify money in your bank app
+before manually recording receipt. No transaction was made during testing.
+
+Records are stored on the current device. Use Profile > Backup & restore to export
+records regularly. Transfer a JSON backup to move records between Android and web.
+
+The source ZIP includes the web and Android projects, build instructions and tests.
+All 13 domain tests passed. Mobile browser billing flows and offline reopening were
+checked. The APK signature and bundled assets were verified; installation and launch
+passed on an Android 16 emulator. Native window capture was unavailable, so live
+speech, native printing/sharing and permission prompts still need device testing.
+
+This recreation follows the screens visible in the recording. Features not opened
+in the recording could not be verified against the original app. SMS authentication,
+cloud sync, separate staff logins and automatic payment verification are not connected.
+These require a backend and service accounts. The app does not access the original
+Ezy Parchi service. The APK uses a debug signing key for testing; a publisher-owned
+release key and acceptance testing are needed for distribution.
