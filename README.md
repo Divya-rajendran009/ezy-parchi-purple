@@ -4,7 +4,7 @@ A purple recreation of the mobile screens visible in the supplied 87-second reco
 
 ## App and downloads
 
-- [Open the hosted web app](https://ezy-parchi-purple-divya-1206.atomiccaribou32.chatgpt.site)
+- [Open the hosted web app](https://divya-rajendran009.github.io/ezy-parchi-purple/)
 - [Android APK — debug-signed test build](downloads/Ezy-Parchi-Purple.apk)
 - [Complete source ZIP](downloads/Ezy-Parchi-Purple-Source.zip)
 - [Quick-start guide](downloads/Ezy-Parchi-Quick-Start.txt)
